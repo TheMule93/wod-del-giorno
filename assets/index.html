@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WOD del Giorno</title>
+<style>
+  :root{--bg:#111418;--card:#1b2027;--card2:#232a33;--text:#f2f4f6;--muted:#9aa7b4;--accent:#e8ff47;--accent2:#47d7ff;--danger:#ff7a6b;--radius:16px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px 14px 40px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+  h1{font-size:26px;margin:0;letter-spacing:.2px}
+  h1 .accent{color:var(--accent)}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 14px}
+  button{background:var(--accent);color:#111;border:0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer}
+  button.secondary{background:var(--card2);color:var(--text);border:1px solid #333d49}
+  button:active{transform:scale(.98)}
+  .card{background:var(--card);border-radius:var(--radius);padding:16px;margin:12px 0;border:1px solid #262e38}
+  .card h2{margin:0 0 10px;font-size:18px}
+  .card h3{margin:16px 0 6px;font-size:15px;color:var(--accent2)}
+  .date{font-size:20px;font-weight:800}
+  .badge{display:inline-block;background:var(--accent);color:#111;font-weight:800;font-size:11px;border-radius:6px;padding:2px 8px;vertical-align:middle;margin-left:8px}
+  .badge.rest{background:var(--accent2)}
+  ul.wod{margin:6px 0;padding-left:20px;line-height:1.55;font-size:16px}
+  p{line-height:1.55}
+  .muted{color:var(--muted);font-size:13px}
+  .status{font-size:13px;color:var(--muted);margin:8px 0}
+  .status.err{color:var(--danger)}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .tabs button{background:var(--card2);color:var(--text);border:1px solid #333d49}
+  .tabs button.on{background:var(--accent);color:#111;border-color:var(--accent)}
+  .days{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+  .days button{flex:0 0 auto;background:var(--card2);color:var(--text);border:1px solid #333d49;border-radius:12px;padding:8px 12px;font-size:13px}
+  .days button.on{background:var(--accent);color:#111}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,textarea{width:100%;background:var(--card2);border:1px solid #333d49;border-radius:10px;color:var(--text);padding:11px 12px;font-size:16px}
+  textarea{min-height:74px;resize:vertical}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .routine-item{background:var(--card2);border-radius:12px;padding:12px;margin:10px 0}
+  .routine-item b{color:var(--accent)}
+  .routine-item ul{margin:6px 0 0;padding-left:18px;line-height:1.5}
+  a{color:var(--accent2)}
+  .footer{color:var(--muted);font-size:12px;line-height:1.6;margin-top:18px}
+  .saved{color:var(--accent);font-size:13px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>WOD <span class="accent">del Giorno</span></h1>
+  <button id="refreshBtn" type="button">Aggiorna</button>
+</header>
+<p class="sub">Workout giornaliero dalla pagina ufficiale CrossFit, con routine forza/tecnica collegata. I tuoi dati restano solo su questo telefono.</p>
+<div id="status" class="status">Caricamento del WOD in corso…</div>
+<div id="days" class="days"></div>
+<main id="content"></main>
+
+<section class="card">
+  <h2>I tuoi massimali (PR)</h2>
+  <p class="muted">Inserisci i tuoi PR in kg: servono per calcolare i carichi della routine. Vengono salvati solo su questo dispositivo.</p>
+  <div class="grid" id="prGrid"></div>
+  <p style="margin-top:14px"><button id="savePr" type="button">Salva PR</button> <span id="prSaved" class="saved"></span></p>
+</section>
+
+<section class="card">
+  <h2>Risultato del giorno</h2>
+  <label for="score">Punteggio (tempo, round+ripetizioni, carico…)</label>
+  <input id="score" type="text" placeholder="Es. 5 round + 4 reps, oppure 12:34">
+  <label for="notes">Note</label>
+  <textarea id="notes" placeholder="Come è andata? Scaling usato, sensazioni, cosa migliorare…"></textarea>
+  <p style="margin-top:14px"><button id="saveResult" type="button">Salva risultato</button> <span id="resSaved" class="saved"></span></p>
+</section>
+
+<p class="footer">
+  Fonte del WOD: <a href="#" id="sourceLink">crossfit.com/workout</a> (pagina ufficiale CrossFit).
+  Questa è un'app indipendente, non ufficiale e non affiliata a CrossFit, LLC.
+  Interfaccia ed etichette sono in italiano; la prescrizione viene tradotta automaticamente nelle frasi più comuni,
+  mentre stimolo/strategia possono restare in inglese come pubblicati dalla fonte.
+  Prototipo v1.0 — dati salvati in locale, nessun account.
+</p>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LS={cache:"wodCacheV1",pr:"wodPrV1",results:"wodResultsV1"};
+const PR_DEFS=[
+ ["backSquat","Back Squat"],["deadlift","Deadlift"],["clean","Clean"],
+ ["snatch","Snatch"],["cleanJerk","Clean & Jerk"],["pushPress","Push Press"],
+ ["bench","Bench Press"],["frontSquat","Front Squat"]
+];
+let days=[],currentIdx=0,level="rx";
+let prs=load(LS.pr,{});
+let results=load(LS.results,{});
+
+function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function kgFromLb(lb){return Math.round(lb*0.453592*2)/2}
+function fmtKg(v){return (Math.round(v*2)/2).toString().replace(".",",")}
+
+/* ---------- Traduzione automatica delle frasi più comuni ---------- */
+function translateLine(line){
+  let s=line.trim();
+  const reps=[
+   [/^Complete as many rounds and reps as possible in (\d+) minutes of:?$/i,"Completa il maggior numero possibile di round e ripetizioni in $1 minuti di:"],
+   [/^As many reps as possible in (\d+) minutes of:?$/i,"Massimo numero di ripetizioni in $1 minuti di:"],
+   [/^(\d+) rounds for time of:?$/i,"$1 round, For Time:"],
+   [/^For time:?$/i,"For Time:"],
+   [/^(\d+) rounds of:?$/i,"$1 round di:"],
+   [/^Rest Day$/i,"Giorno di riposo"],
+   [/^Rest (\d+) seconds after each round\.?$/i,"Riposa $1 secondi dopo ogni round."],
+   [/^Rest (\d+) minutes?\.?$/i,"Riposo: $1 min."],
+   [/^Post (time|reps|score|load) to comments\.?$/i,"Registra il risultato nei commenti."],
+   [/^Followed immediately by \.\.\.$/i,"Seguito immediatamente da:"],
+   [/^Then,? ?(.*)$/i,"Poi: $1"],
+   [/^(\d+)-rep-max (.+)$/i,"Massimale (1RM) $2"],
+   [/^Max set of (.+)$/i,"Serie massimale di $1"],
+   [/^(\d+) seconds of (.+)$/i,"$1 secondi di $2"],
+   [/^(\d+) seconds of rest$/i,"$1 secondi di riposo"],
+   [/^(\d+)-meter (.+)$/i,"$1 metri di $2"],
+   [/^(\d+) meters? (.+)$/i,"$1 metri $2"],
+   [/^(\d+) calories? (.+)$/i,"$1 calorie $2"],
+   [/^(\d+) minutes? of (.+)$/i,"$1 minuti di $2"],
+   [/^Every (\d+) minutes? for (\d+) minutes?:?$/i,"Ogni $1 minuti per $2 minuti:"],
+   [/^EMOM (\d+):?$/i,"EMOM $1 minuti:"],
+   [/^Tabata (.+)$/i,"Tabata $1"],
+   [/^(\d+) set for load and reps of:?$/i,"$1 serie per carico e ripetizioni di:"],
+   [/^Test (\d+)$/i,"Test $1"],
+  ];
+  for(const [re,it] of reps){ if(re.test(s)){ s=s.replace(re,it); break; } }
+  // carichi lb -> kg
+  s=s.replace(/♀\s*(\d+)\s*-?\s*lb barbell/i,(m,n)=>"♀ bilanciere "+n+" lb (≈ "+fmtKg(kgFromLb(+n))+" kg)");
+  s=s.replace(/♂\s*(\d+)\s*-?\s*lb barbell/i,(m,n)=>"♂ bilanciere "+n+" lb (≈ "+fmtKg(kgFromLb(+n))+" kg)");
+  s=s.replace(/(\d+)\s*-?\s*lb\b/gi,(m,n)=>n+" lb (≈ "+fmtKg(kgFromLb(+n))+" kg)");
+  s=s.replace(/\bbarbell\b/gi,"bilanciere").replace(/\bdumbbells?\b/gi,"manubri")
+     .replace(/\bkettlebell\b/gi,"kettlebell").replace(/\brow\b/gi,"vogatore")
+     .replace(/\brun\b/gi,"corsa").replace(/\bbike\b/gi,"bike")
+     .replace(/\bjumping\b/gi,"jumping").replace(/\bwith\b/gi,"con");
+  return s;
+}
+
+/* ---------- Parsing pagina ufficiale ---------- */
+function htmlToLines(html){
+  let s=html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ");
+  s=s.replace(/<br\s*\/?>/gi,"\n").replace(/<\/(p|div|li|h1|h2|h3|h4|tr)>/gi,"\n");
+  const doc=new DOMParser().parseFromString(s,"text/html");
+  const text=doc.body?doc.body.textContent:s.replace(/<[^>]+>/g,"\n");
+  return text.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
+}
+const DATE_RE=/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(\d{6})$/;
+const WEEKDAY_IT={Monday:"Lunedì",Tuesday:"Martedì",Wednesday:"Mercoledì",Thursday:"Giovedì",Friday:"Venerdì",Saturday:"Sabato",Sunday:"Domenica"};
+function parseDays(lines){
+  const out=[];let i=0;
+  while(i<lines.length){
+    const m=lines[i].match(DATE_RE);
+    if(!m){i++;continue}
+    const code=m[2];
+    // salta il duplicato immediato della data
+    let j=i+1; if(j<lines.length&&lines[j]===lines[i])j++;
+    const body=[];
+    while(j<lines.length&&!DATE_RE.test(lines[j])){body.push(lines[j]);j++}
+    // taglia la coda "Find a gym..."
+    const cut=body.findIndex(l=>/^Find a gym/i.test(l));
+    const clean=(cut>=0?body.slice(0,cut):body).filter(l=>!/^View the CrossFit map$/i.test(l));
+    if(clean.length){
+      const yy=2000+ +code.slice(0,2),mm=+code.slice(2,4),dd=+code.slice(4,6);
+      out.push({code,dateISO:yy+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0"),
+        label:WEEKDAY_IT[m[1]]+" "+dd+"/"+mm+"/"+yy,lines:clean});
+    }
+    i=j;
+  }
+  // dedup per codice, tieni il primo (più recente in pagina)
+  const seen=new Set(),res=[];
+  for(const d of out){if(!seen.has(d.code)){seen.add(d.code);res.push(d)}}
+  return res.slice(0,14);
+}
+function sections(day){
+  const L=day.lines;
+  const idxStim=L.findIndex(l=>/^Stimulus and Strategy/i.test(l));
+  const idxInt=L.findIndex(l=>/^Intermediate option/i.test(l));
+  const idxBeg=L.findIndex(l=>/^Beginner option/i.test(l));
+  const idxRes=L.findIndex(l=>/^Resources:?$/i.test(l));
+  const endRx=idxStim>=0?idxStim:(idxInt>=0?idxInt:L.length);
+  return {
+    rest:/^Rest Day$/i.test(L[0]||""),
+    rx:L.slice(0,endRx),
+    stimulus:idxStim>=0?L.slice(idxStim+1,idxInt>=0?idxInt:L.length).join(" "):"",
+    intermediate:idxInt>=0?L.slice(idxInt+1,idxBeg>=0?idxBeg:L.length):[],
+    beginner:idxBeg>=0?L.slice(idxBeg+1,idxRes>=0?idxRes:L.length):[],
+    resources:idxRes>=0?L.slice(idxRes+1):[]
+  };
+}
+
+/* ---------- Routine forza/tecnica collegata ---------- */
+function pct(pr,p){return pr?fmtKg(pr*p/100)+" kg":"— kg (inserisci il PR)"}
+function routineFor(text){
+  const t=text.toLowerCase();const items=[];
+  const add=(title,rows)=>items.push({title,rows});
+  if(/clean/.test(t))add("Tecnica Clean (collegata al WOD)",[
+    "Hang power clean tecnico: 5×3 @ 50% del Clean = "+pct(prs.clean,50),
+    "Clean pull + hang clean: 4×(2+1) @ 65% = "+pct(prs.clean,65),
+    "Singole pulite: 5×1 @ 75–80% = "+pct(prs.clean,75)+" – "+pct(prs.clean,80),
+    "Riposo 90\"–2' tra le serie, focus su estensione d'anca e ricezione rapida."]);
+  if(/snatch/.test(t))add("Tecnica Snatch (collegata al WOD)",[
+    "Snatch balance + overhead squat: 4×(2+2) leggero, tecnica.",
+    "Hang power snatch: 5×2 @ 60% dello Snatch = "+pct(prs.snatch,60),
+    "Singole: 5×1 @ 75% = "+pct(prs.snatch,75)+", solo se la tecnica resta pulita."]);
+  if(/muscle-?up/.test(t))add("Progressione Bar Muscle-Up (collegata al WOD)",[
+    "Kipping swing + hip drive: 4×5, arch/hollow stretti.",
+    "Chest-to-bar strict o zavorrati: 4×3–5.",
+    "Transition drill con banda o jumping BMU: 5×2–3.",
+    "Se hai già il BMU singolo: 6×1–2 con riposo completo, qualità prima della quantità."]);
+  if(/deadlift/.test(t))add("Forza Deadlift (collegata al WOD)",[
+    "Deadlift: 5×3 @ 75% = "+pct(prs.deadlift,75),
+    "Poi 3×1 @ 85% = "+pct(prs.deadlift,85)+" se la schiena resta neutra.",
+    "Accessorio: Romanian deadlift 3×8 leggero."]);
+  if(/squat/.test(t)&&!/overhead squat/.test(t))add("Forza Squat (collegata al WOD)",[
+    "Back squat: 5×5 @ 70% = "+pct(prs.backSquat,70),
+    "Ultima serie: lascia 1–2 ripetizioni in riserva.",
+    "Accessorio: split squat 3×8 per gamba."]);
+  if(/thruster/.test(t))add("Tecnica Thruster (collegata al WOD)",[
+    "Front squat: 4×3 @ 70% del Front Squat = "+pct(prs.frontSquat,70),
+    "Thruster tecnico: 4×5 @ 40–50% del Push Press = "+pct(prs.pushPress,45),
+    "Focus: gomiti alti, drive di gambe, lockout attivo."]);
+  if(/push press|jerk|shoulder press|handstand push/.test(t))add("Forza Spinta (collegata al WOD)",[
+    "Push press: 5×3 @ 70% = "+pct(prs.pushPress,70),
+    "Strict press o HSPU al muro: 4×5 controllate.",
+    "Accessorio: dip o push-up zavorrati 3×8."]);
+  if(/pull-?up|chest-to-bar|toes-to-bar/.test(t)&&!/muscle-?up/.test(t))add("Ginnastica Trazione (collegata al WOD)",[
+    "Pull-up strict: 5×3–5 (banda se serve).",
+    "Kipping / butterfly tecnico: 4×6–8 con riposo completo.",
+    "Hollow hold + arch hold: 3×30\" ciascuno."]);
+  if(/row|run|bike|ski|double-?under/.test(t))add("Condizionamento Tecnico (collegato al WOD)",[
+    "Intervalli brevi alla macchina/corsa del WOD: 6×40\" forte / 80\" facile.",
+    "Obiettivo: ritmo ripetibile, tecnica pulita anche sotto fatica."]);
+  if(/kettlebell|swing/.test(t))add("Tecnica Kettlebell (collegata al WOD)",[
+    "Swing russo tecnico: 4×10, hinge esplosivo.",
+    "Turkish get-up: 3×2 per lato, lento e controllato."]);
+  if(/box jump|wall ball|burpee/.test(t))add("Potenza e Ritmo (collegati al WOD)",[
+    "Box jump o jump squat: 5×3 esplosivi, atterraggio morbido.",
+    "Pratica il movimento del WOD a ritmo gara: 3×30\" / 90\" riposo."]);
+  if(!items.length)add("Routine generale di forza",[
+    "Back squat 5×5 @ 70% = "+pct(prs.backSquat,70),
+    "Deadlift 4×4 @ 70% = "+pct(prs.deadlift,70),
+    "Push press 4×5 @ 65% = "+pct(prs.pushPress,65),
+    "Core: plank e hollow hold 3×40\"."]);
+  return items;
+}
+
+/* ---------- Rendering ---------- */
+function listHtml(lines){
+  if(!lines.length)return '<p class="muted">Opzione non pubblicata per oggi.</p>';
+  return '<ul class="wod">'+lines.map(l=>"<li>"+esc(translateLine(l))+"</li>").join("")+"</ul>";
+}
+function renderDays(){
+  $("days").innerHTML=days.map((d,i)=>
+    '<button type="button" data-i="'+i+'" class="'+(i===currentIdx?"on":"")+'">'+esc(d.label.split(" ")[0])+" "+esc(d.dateISO.slice(8))+"/"+esc(d.dateISO.slice(5,7))+"</button>"
+  ).join("");
+  document.querySelectorAll("#days button").forEach(b=>b.onclick=()=>{currentIdx=+b.dataset.i;render()});
+}
+function render(){
+  renderDays();
+  const day=days[currentIdx];
+  if(!day){$("content").innerHTML='<section class="card"><h2>Nessun WOD disponibile</h2><p>Controlla la connessione e premi Aggiorna.</p></section>';return}
+  const sec=sections(day);
+  const lvLines=level==="rx"?sec.rx:(level==="int"?sec.intermediate:sec.beginner);
+  const allText=day.lines.join(" ");
+  let h='<section class="card">';
+  h+='<div class="date">'+esc(day.label)+(sec.rest?'<span class="badge rest">RIPOSO</span>':'<span class="badge">WOD</span>')+"</div>";
+  if(sec.rest){
+    h+="<p>Oggi è <b>giorno di riposo</b> secondo la programmazione ufficiale. Recupero attivo leggero, mobilità e sonno: la routine sotto è facoltativa e a bassa intensità.</p>";
+    const restText=sec.rx.slice(1).join(" ");
+    if(restText)h+='<p class="muted">Dalla fonte (in inglese): '+esc(restText)+"</p>";
+  }else{
+    h+='<div class="tabs">'
+      +'<button type="button" data-lv="rx" class="'+(level==="rx"?"on":"")+'">Rx</button>'
+      +'<button type="button" data-lv="int" class="'+(level==="int"?"on":"")+'">Intermedio</button>'
+      +'<button type="button" data-lv="beg" class="'+(level==="beg"?"on":"")+'">Principiante</button></div>';
+    h+=listHtml(lvLines);
+    if(sec.stimulus)h+="<h3>Stimolo e strategia</h3><p>"+esc(sec.stimulus)+'</p><p class="muted">Testo originale della fonte, in inglese.</p>';
+    if(sec.resources.length)h+="<h3>Risorse ufficiali</h3><ul class=\"wod\">"+sec.resources.map(r=>"<li>"+esc(r)+"</li>").join("")+"</ul>";
+  }
+  h+='<p class="muted">Fonte: <a href="#" class="src">crossfit.com/workout</a></p></section>';
+
+  h+='<section class="card"><h2>Routine forza / tecnica collegata</h2>'
+    +'<p class="muted">Da fare prima del WOD (riscaldamento specifico incluso) o come lavoro accessorio. Carichi calcolati dai tuoi PR salvati.</p>';
+  for(const it of routineFor(sec.rest?"":allText)){
+    h+='<div class="routine-item"><b>'+esc(it.title)+"</b><ul>"+it.rows.map(r=>"<li>"+esc(r)+"</li>").join("")+"</ul></div>";
+  }
+  h+="</section>";
+  $("content").innerHTML=h;
+  document.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>{level=b.dataset.lv;render()});
+  document.querySelectorAll(".src").forEach(a=>a.onclick=e=>{e.preventDefault();openSource()});
+  const r=results[day.dateISO]||{};
+  $("score").value=r.score||"";$("notes").value=r.notes||"";
+  $("resSaved").textContent=r.score||r.notes?"Risultato salvato per questo giorno.":"";
+}
+function openSource(){
+  const url="https://www.crossfit.com/workout";
+  if(window.AndroidBridge&&AndroidBridge.openLink)AndroidBridge.openLink(url);
+  else window.open(url,"_blank");
+}
+$("sourceLink").onclick=e=>{e.preventDefault();openSource()};
+
+/* ---------- PR ---------- */
+function renderPr(){
+  $("prGrid").innerHTML=PR_DEFS.map(([k,label])=>
+    '<div><label for="pr-'+k+'">'+label+' (kg)</label><input id="pr-'+k+'" type="number" inputmode="decimal" min="0" step="0.5" placeholder="—" value="'+(prs[k]||"")+'"></div>'
+  ).join("");
+}
+$("savePr").onclick=()=>{
+  for(const [k] of PR_DEFS){const v=parseFloat($("pr-"+k).value.replace(",","."));if(v>0)prs[k]=v;else delete prs[k]}
+  save(LS.pr,prs);$("prSaved").textContent="PR salvati su questo telefono.";
+  render();
+};
+$("saveResult").onclick=()=>{
+  const day=days[currentIdx];if(!day)return;
+  results[day.dateISO]={score:$("score").value.trim(),notes:$("notes").value.trim(),savedAt:new Date().toISOString()};
+  save(LS.results,results);$("resSaved").textContent="Risultato salvato su questo telefono.";
+};
+
+/* ---------- Caricamento WOD con cache offline ---------- */
+function setStatus(msg,err){const el=$("status");el.textContent=msg;el.className="status"+(err?" err":"")}
+function useCache(reason){
+  const cached=load(LS.cache,null);
+  if(cached&&cached.days&&cached.days.length){
+    days=cached.days;currentIdx=0;render();
+    setStatus(reason+" Mostro l'ultimo WOD salvato sul telefono ("+new Date(cached.savedAt).toLocaleString("it-IT")+").",true);
+    return true;
+  }
+  setStatus(reason+" Nessun WOD in cache: serve una connessione per il primo caricamento.",true);
+  render();return false;
+}
+async function fetchPage(){
+  if(window.AndroidBridge&&AndroidBridge.fetchWodPage){
+    return AndroidBridge.fetchWodPage(); // chiamata nativa sincrona, niente CORS
+  }
+  const r=await fetch("https://www.crossfit.com/workout");
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  return await r.text();
+}
+async function refresh(){
+  setStatus("Scarico il WOD dalla pagina ufficiale…");
+  try{
+    const html=await fetchPage();
+    if(!html||html.length<1000)throw new Error("risposta vuota");
+    const parsed=parseDays(htmlToLines(html));
+    if(!parsed.length)throw new Error("WOD non trovato nella pagina");
+    days=parsed;currentIdx=0;
+    save(LS.cache,{days:parsed,savedAt:new Date().toISOString()});
+    render();
+    setStatus("WOD aggiornato dalla fonte ufficiale e salvato per l'uso offline.");
+  }catch(e){
+    useCache("Download non riuscito ("+e.message+").");
+  }
+}
+$("refreshBtn").onclick=refresh;
+renderPr();
+refresh();
+</script>
+</body>
+</html>
